@@ -1,0 +1,12 @@
+# Build artifacts
+bin/
+build/
+*.o
+*.out
+
+# OS / Editor
+.DS_Store
+.vscode/
+
+# Large generated benchmark inputs
+tests/generated/
