@@ -1,0 +1,7 @@
+dataset,V,E,serial_ms,cuda_total_ms,cuda_gpu_ms,speedup,verified
+sparse_10k,10000,40000,2.034,N/A,N/A,N/A,PASS
+sparse_50k,50000,200000,12.779,N/A,N/A,N/A,PASS
+sparse_100k,100000,400000,27.097,N/A,N/A,N/A,PASS
+medium_200k,200000,1000000,60.287,N/A,N/A,N/A,PASS
+dense_2k,2000,500000,8.008,N/A,N/A,N/A,PASS
+dense_5k,5000,2000000,40.688,N/A,N/A,N/A,PASS

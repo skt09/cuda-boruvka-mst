@@ -8,7 +8,7 @@ BIN_DIR  := bin
 SERIAL_BIN := $(BIN_DIR)/boruvka_serial
 CUDA_BIN   := $(BIN_DIR)/boruvka_cuda
 
-.PHONY: all serial cuda test clean
+.PHONY: all serial cuda test bench clean
 
 all: serial
 
@@ -27,6 +27,12 @@ $(CUDA_BIN): src/cuda/boruvka_cuda.cu | $(BIN_DIR)
 
 test: serial
 	@bash scripts/run_tests.sh $(SERIAL_BIN)
+
+test-cuda: cuda
+	@bash scripts/run_tests.sh $(CUDA_BIN)
+
+bench: serial
+	@python3 scripts/benchmark.py --runs 3
 
 clean:
 	rm -rf $(BIN_DIR) build
