@@ -13,13 +13,21 @@ import subprocess
 import sys
 from pathlib import Path
 
-SUITES = [
-    ("sparse_10k",   10_000,   40_000,   101),
-    ("sparse_50k",   50_000,   200_000,  102),
-    ("sparse_100k",  100_000,  400_000,  103),
-    ("medium_200k",  200_000,  1_000_000, 104),
-    ("dense_2k",     2_000,    500_000,  105),
-    ("dense_5k",     5_000,    2_000_000, 106),
+STANDARD_SUITES = [
+    ("sparse_10k",    10_000,    40_000,     101),
+    ("sparse_50k",    50_000,    200_000,    102),
+    ("sparse_100k",   100_000,   400_000,    103),
+    ("medium_200k",   200_000,   1_000_000,  104),
+    ("dense_2k",      2_000,     500_000,    105),
+    ("dense_5k",      5_000,     2_000_000,  106),
+]
+
+LARGE_SUITES = [
+    ("large_500k",    500_000,   5_000_000,  201),
+    ("large_1m",      1_000_000, 10_000_000, 202),
+    ("xlarge_2m",     2_000_000, 20_000_000, 203),
+    ("xxlarge_5m",    5_000_000, 40_000_000, 204),
+    ("dense_10k_20m", 10_000,    20_000_000, 205),
 ]
 
 KV_RE = re.compile(r"(\w+)=([^\s]+)")
@@ -62,21 +70,39 @@ def run_binary(bin_path: Path, input_path: Path, runs: int) -> dict:
         "iters": last_metrics.get("ITERS", "?"),
         "time_ms": avg_ms,
         "gpu_ms": avg_gpu_ms,
-        "csr_ms": float(last_metrics["CSR_MS"]) if "CSR_MS" in last_metrics else None,
-        "boruvka_ms": float(last_metrics["BORUVKA_MS"]) if "BORUVKA_MS" in last_metrics else None,
     }
+
+
+def generate_input(graph_file: Path, v: int, e: int, seed: int, gen_bin: Path) -> None:
+    print(f"Generating {graph_file.stem} (V={v:,}, E={e:,})...", file=sys.stderr)
+    with graph_file.open("w") as fout:
+        if gen_bin.exists() and os.access(gen_bin, os.X_OK):
+            subprocess.run(
+                [str(gen_bin), str(v), str(e), str(seed)],
+                stdout=fout,
+                check=True,
+            )
+        else:
+            subprocess.run(
+                [sys.executable, "scripts/generate_graph.py", "-v", str(v), "-e", str(e), "-s", str(seed)],
+                stdout=fout,
+                check=True,
+            )
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Run Serial vs CUDA Boruvka benchmarks.")
+    parser.add_argument("--preset", choices=["standard", "large", "all"], default="standard")
     parser.add_argument("--runs", type=int, default=3, help="Repetitions per graph (default: 3)")
     parser.add_argument("--serial-bin", default="bin/boruvka_serial")
     parser.add_argument("--cuda-bin", default="bin/boruvka_cuda")
+    parser.add_argument("--gen-bin", default="bin/gen_graph")
     parser.add_argument("--out-csv", default="results/benchmark.csv")
     args = parser.parse_args()
 
     serial_bin = Path(args.serial_bin)
     cuda_bin = Path(args.cuda_bin)
+    gen_bin = Path(args.gen_bin)
     has_serial = serial_bin.exists() and os.access(serial_bin, os.X_OK)
     has_cuda = cuda_bin.exists() and os.access(cuda_bin, os.X_OK)
 
@@ -84,21 +110,21 @@ def main() -> None:
         print(f"Error: serial binary not found at {serial_bin}. Run 'make serial'.", file=sys.stderr)
         sys.exit(1)
 
+    suites = []
+    if args.preset in ("standard", "all"):
+        suites.extend(STANDARD_SUITES)
+    if args.preset in ("large", "all"):
+        suites.extend(LARGE_SUITES)
+
     gen_dir = Path("tests/generated")
     gen_dir.mkdir(parents=True, exist_ok=True)
     Path(args.out_csv).parent.mkdir(parents=True, exist_ok=True)
 
     rows = []
-    for name, v, e, seed in SUITES:
+    for name, v, e, seed in suites:
         graph_file = gen_dir / f"{name}.txt"
         if not graph_file.exists():
-            print(f"Generating {name} (V={v}, E={e})...", file=sys.stderr)
-            with graph_file.open("w") as fout:
-                subprocess.run(
-                    [sys.executable, "scripts/generate_graph.py", "-v", str(v), "-e", str(e), "-s", str(seed)],
-                    stdout=fout,
-                    check=True,
-                )
+            generate_input(graph_file, v, e, seed, gen_bin)
 
         s_res = run_binary(serial_bin, graph_file, args.runs)
         c_res = run_binary(cuda_bin, graph_file, args.runs) if has_cuda else None
@@ -121,13 +147,11 @@ def main() -> None:
             "verified": "PASS" if match else "FAIL",
         })
 
-    # Write CSV
     with open(args.out_csv, "w", newline="") as f:
         writer = csv.DictWriter(f, fieldnames=list(rows[0].keys()))
         writer.writeheader()
         writer.writerows(rows)
 
-    # Print Markdown table
     print("\n| Dataset | V | E | Serial (ms) | CUDA Total (ms) | CUDA Kernel (ms) | Speedup | Verified |")
     print("|---|---:|---:|---:|---:|---:|---:|:---:|")
     for r in rows:
