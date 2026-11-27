@@ -1,11 +1,3 @@
-/**
- * @file boruvka_serial.cpp
- * @brief Serial implementation of Boruvka's Minimum Spanning Tree (MST) algorithm
- *        using Compressed Sparse Row (CSR) graph representation and Disjoint Set Union (DSU).
- *
- * Serves as the CPU baseline for benchmarking against the CUDA parallel implementation.
- */
-
 #include <algorithm>
 #include <chrono>
 #include <climits>
